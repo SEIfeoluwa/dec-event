@@ -1,4 +1,4 @@
-import { useEffect, useState, type FormEvent } from 'react'
+import { useEffect, useRef, useState, type FormEvent } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import { getSession, login } from '../services/rsvps'
@@ -10,6 +10,7 @@ export default function AdminLoginPage() {
   const [loading, setLoading] = useState(false)
   const [checkingSession, setCheckingSession] = useState(true)
   const [error, setError] = useState<string | null>(null)
+  const passwordRef = useRef<HTMLInputElement>(null)
 
   useEffect(() => {
     const checkSession = async () => {
@@ -43,6 +44,13 @@ export default function AdminLoginPage() {
     }
   }
 
+  // Keep the email (usually right) and start the password over
+  const handleTryAgain = () => {
+    setError(null)
+    setPassword('')
+    passwordRef.current?.focus()
+  }
+
   if (checkingSession) {
     return <main className="admin-auth">Checking session...</main>
   }
@@ -53,7 +61,14 @@ export default function AdminLoginPage() {
         <h1>Admin Login</h1>
         <p>Please log in to access the admin panel.</p>
 
-        {error && <div className="admin-error">Error: {error}</div>}
+        {error && (
+          <div className="admin-login-error" role="alert">
+            <span>{error}</span>
+            <button type="button" onClick={handleTryAgain}>
+              Try Again
+            </button>
+          </div>
+        )}
 
         <label htmlFor="admin-email">Email</label>
         <input
@@ -67,6 +82,7 @@ export default function AdminLoginPage() {
 
         <label htmlFor="admin-password">Password</label>
         <input
+          ref={passwordRef}
           id="admin-password"
           type="password"
           value={password}
