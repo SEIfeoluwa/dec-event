@@ -13,7 +13,7 @@ const RSVP_CLOSED = false
 const GOOGLE_CALENDAR_URL = `https://calendar.google.com/calendar/render?${new URLSearchParams({
   action: 'TEMPLATE',
   text: "Pastor Mrs Adebisi's 60th Birthday Celebration",
-  dates: '20261208T230000Z/20261209T020000Z',
+  dates: '20261208T223000Z/20261209T030000Z',
   details: 'Dress code: Grace & Royalty. Color of the day: Touch of Blue.',
   location: '1625 Olive St NE, Washington, DC 20019',
 })}`
