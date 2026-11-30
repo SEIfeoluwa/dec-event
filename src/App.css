@@ -1145,11 +1145,47 @@
   color: var(--event-pearl);
 }
 
-.sms-failures {
-  margin: 8px 0 0;
-  padding-left: 18px;
-  font-size: 13px;
+/* "Send Text" pop-up after a blast goes out: the result replaces the form */
+.modal-body .sms-sent {
+  gap: 14px;
+
+  p {
+    margin: 0;
+  }
+}
+
+.modal-body .sms-sent-summary {
+  font-size: 16px;
+  color: var(--event-pearl);
+}
+
+.modal-body .sms-sent-warning {
+  padding: 10px 14px;
+  border-left: 3px solid var(--event-accent);
+  border-radius: 4px;
+  background: rgba(108, 198, 200, 0.12);
+  color: var(--event-accent-bright);
+  font-weight: 700;
+}
+
+.sms-sent-message {
+  margin: 0;
+  padding: 12px 14px;
+  border: 1px solid var(--event-border);
+  border-radius: 6px;
+  color: var(--event-pearl);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.sms-sent-failures {
   color: #ffd0d0;
+
+  ul {
+    margin: 6px 0 0;
+    padding-left: 18px;
+    font-size: 13px;
+  }
 }
 
 .submit-btn {
