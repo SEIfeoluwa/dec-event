@@ -2,7 +2,7 @@
 
 [![CI](https://github.com/SEIfeoluwa/dec-event/actions/workflows/ci.yml/badge.svg)](https://github.com/SEIfeoluwa/dec-event/actions/workflows/ci.yml)
 
-An RSVP site for Pastor Mrs Adebisi's 60th birthday celebration. Guests submit RSVPs from the public page; admins log in to a private dashboard to view totals and edit or delete responses.
+An RSVP site for Pastor Mrs Adebisi's 60th birthday celebration. Guests submit RSVPs from the public page and get a confirmation text; admins log in to a private dashboard to view totals, edit or delete responses, and text guests.
 
 The frontend (React, TypeScript, Vite) and the API (Hono, Drizzle, Neon Postgres) live in this repo and deploy together to Vercel, on one domain.
 
@@ -40,8 +40,8 @@ The frontend (React, TypeScript, Vite) and the API (Hono, Drizzle, Neon Postgres
 
 ```
 src/        React frontend (pages, components, styles)
-shared/     RSVP validation rules used by BOTH the form and the API
-server/     API: routes (app.ts), admin sessions (auth.ts), database (db/)
+shared/     RSVP and text-blast rules used by BOTH the frontend and the API
+server/     API: routes (app.ts), admin sessions (auth.ts), texts (sms.ts), database (db/)
 api/        Vercel Function entry point that serves server/app.ts at /api
 scripts/    create-admin.ts
 ```
@@ -66,7 +66,7 @@ npm run create-admin -- <email> "<password>"
 |---|---|
 | `/` | Public event page and RSVP form |
 | `/admin/login` | Admin login |
-| `/admin/dashboard` | RSVP totals and table (edit, delete, add) |
+| `/admin/dashboard` | RSVP totals and table (edit, delete, add), and Send Text |
 
 ## API
 
@@ -82,6 +82,8 @@ All endpoints are under `/api` on the same domain as the site.
 | GET | `/api/rsvps/stats` | Admin | Totals: responses, yes, no, attending guests |
 | PATCH | `/api/rsvps/:id` | Admin | Update an RSVP |
 | DELETE | `/api/rsvps/:id` | Admin | Delete an RSVP |
+| GET | `/api/sms/status` | Admin | Whether texting is set up |
+| POST | `/api/sms/blast` | Admin | Text guests (`audience`: `all`, `yes` or `no`), or one test number (`testPhone`) |
 
 Rules the API enforces:
 
@@ -89,10 +91,21 @@ Rules the API enforces:
 - "Not attending" always saves 0 guests; "attending" needs 1–20.
 - Admin sessions are httpOnly cookies, stored hashed in the database, valid for 7 days.
 
+## Text Messages (Twilio)
+
+When the `TWILIO_*` settings are present (see [.env.example](.env.example)):
+
+- Every new RSVP, including ones added from the dashboard, gets a confirmation text. Texting is best-effort: if it fails, the RSVP is still saved and the error is logged.
+- Admins can text guests from **Send Text** on the dashboard: everyone, attending guests only, or guests who can't attend. Send a test to your own phone first.
+- Guests who reply STOP are opted out by Twilio and won't get further texts; a blast lists them as failed.
+- "Sent" means Twilio accepted the text. Carrier delivery problems only show in the Twilio Console's message logs.
+
+US carriers block business texts from numbers without A2P 10DLC (or toll-free) registration, so the sending number must be registered in Twilio.
+
 ## Deploy (Vercel)
 
 1. Import the repo in Vercel (framework: Vite).
-2. In **Project Settings → Environment Variables**, add `DATABASE_URL` (Neon pooled connection string). Vercel's Neon integration under the Storage tab can set this for you.
+2. In **Project Settings → Environment Variables**, add `DATABASE_URL` (Neon pooled connection string). Vercel's Neon integration under the Storage tab can set this for you. For texting, also add `TWILIO_ACCOUNT_SID`, `TWILIO_AUTH_TOKEN`, and `TWILIO_MESSAGING_SERVICE_SID` or `TWILIO_FROM_NUMBER`.
 3. Deploy. `vercel.json` routes `/api/*` to the API function and everything else to the React app.
 
 Run `npm run db:push` and `npm run create-admin` against the production database once before launch.

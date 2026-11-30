@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 
 import AddRsvpModal from '../components/admin/AddRsvpModal'
+import SendTextModal from '../components/admin/SendTextModal'
 import { MEALS, mealLabel, rsvpRecordSchema } from '../../shared/rsvp'
 import type { MealChoice } from '../../shared/rsvp'
 import { ApiError } from '../services/api'
@@ -55,6 +56,7 @@ export default function AdminDashboardPage() {
   const [deletingRsvpId, setDeletingRsvpId] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [showAddModal, setShowAddModal] = useState(false)
+  const [showTextModal, setShowTextModal] = useState(false)
 
   useEffect(() => {
     const fetchDashboardData = async () => {
@@ -307,6 +309,13 @@ export default function AdminDashboardPage() {
         >
           Add RSVP
         </button>
+        <button
+          type="button"
+          className="admin-action-button"
+          onClick={() => setShowTextModal(true)}
+        >
+          Send Text
+        </button>
       </div>
 
       <div className="admin-table-wrapper">
@@ -533,6 +542,10 @@ export default function AdminDashboardPage() {
           onClose={() => setShowAddModal(false)}
           onCreated={handleRsvpCreated}
         />
+      )}
+
+      {showTextModal && (
+        <SendTextModal rsvps={rsvps} onClose={() => setShowTextModal(false)} />
       )}
     </div>
   )

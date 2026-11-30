@@ -1108,7 +1108,48 @@
 .admin-toolbar {
   display: flex;
   justify-content: flex-end;
+  gap: 12px;
   margin-bottom: 16px;
+}
+
+/* Admin "Send Text" pop-up */
+.modal-body .sms-meta {
+  margin: 0;
+  font-size: 13px;
+  color: rgba(251, 247, 241, 0.66);
+}
+
+.modal-body .sms-meta-over {
+  color: #ffd0d0;
+}
+
+.sms-test-row {
+  display: flex;
+  gap: 12px;
+  align-items: flex-end;
+
+  input {
+    flex: 1;
+    min-width: 0;
+  }
+
+  button {
+    flex-shrink: 0;
+  }
+}
+
+.sms-result {
+  padding: 12px 14px;
+  border: 1px solid var(--event-border);
+  border-radius: 6px;
+  color: var(--event-pearl);
+}
+
+.sms-failures {
+  margin: 8px 0 0;
+  padding-left: 18px;
+  font-size: 13px;
+  color: #ffd0d0;
 }
 
 .submit-btn {

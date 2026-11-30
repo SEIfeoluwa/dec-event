@@ -3,6 +3,7 @@ import { Hono } from 'hono'
 import type { ZodError } from 'zod'
 
 import { loginSchema, rsvpRecordSchema } from '../shared/rsvp.js'
+import { smsBlastSchema } from '../shared/sms.js'
 import type { MealChoice } from '../shared/rsvp.js'
 import {
   clearLoginFailures,
@@ -17,6 +18,7 @@ import {
   verifyLogin,
 } from './auth.js'
 import { db, rsvps } from './db/index.js'
+import { confirmationText, sendSms, sendToMany, toE164, twilioConfig } from './sms.js'
 
 // Served from the same domain as the site under /api, so no CORS is needed
 const app = new Hono().basePath('/api')
@@ -34,6 +36,15 @@ const firstIssue = (err: ZodError) => ({
 const readJson = (c: { req: { json: () => Promise<unknown> } }) => c.req.json().catch(() => null)
 const NOT_JSON = { error: 'Request body must be JSON.' }
 
+// Best-effort: a failed text is logged but never fails the RSVP itself.
+// Skipped entirely until the Twilio settings are added.
+async function textConfirmation(rsvp: typeof rsvps.$inferSelect) {
+  const config = twilioConfig()
+  if (!config) return
+  const sent = await sendSms(config, toE164(rsvp.phone), confirmationText(rsvp))
+  if (!sent.ok) console.error('RSVP confirmation text failed:', sent.error)
+}
+
 // ---------- Public ----------
 
 // Create RSVP (guest form and the admin "Add RSVP" pop-up)
@@ -45,6 +56,7 @@ app.post('/rsvps', async (c) => {
 
   try {
     const [row] = await db.insert(rsvps).values(parsed.data).returning()
+    await textConfirmation(row)
     return c.json(row, 201)
   } catch (e) {
     if (pgCode(e) === '23505') return c.json(DUPLICATE_PHONE, 409)
@@ -141,6 +153,31 @@ app.patch('/rsvps/:id', requireAdmin, async (c) => {
 app.delete('/rsvps/:id', requireAdmin, async (c) => {
   await db.delete(rsvps).where(eq(rsvps.id, c.req.param('id')))
   return c.body(null, 204)
+})
+
+// ---------- Admin: text messages ----------
+
+app.get('/sms/status', requireAdmin, (c) => c.json({ configured: twilioConfig() !== null }))
+
+// Text blast to RSVPed guests, or a single test text when testPhone is set
+app.post('/sms/blast', requireAdmin, async (c) => {
+  const config = twilioConfig()
+  if (!config) return c.json({ error: 'Texting isn’t set up yet: add the Twilio settings (see README).' }, 503)
+
+  const body = await readJson(c)
+  if (body === null) return c.json(NOT_JSON, 400)
+  const parsed = smsBlastSchema.safeParse(body)
+  if (!parsed.success) return c.json(firstIssue(parsed.error), 400)
+
+  const { message, audience, testPhone } = parsed.data
+  const recipients = testPhone
+    ? [{ name: 'Test', phone: testPhone }]
+    : await db
+        .select({ name: rsvps.full_name, phone: rsvps.phone })
+        .from(rsvps)
+        .where(audience === 'all' ? undefined : eq(rsvps.attendance, audience))
+
+  return c.json(await sendToMany(config, recipients, message))
 })
 
 app.notFound((c) => c.json({ error: 'Not found' }, 404))
