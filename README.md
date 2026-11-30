@@ -1,5 +1,7 @@
 # December Event RSVP
 
+[![CI](https://github.com/SEIfeoluwa/dec-event/actions/workflows/ci.yml/badge.svg)](https://github.com/SEIfeoluwa/dec-event/actions/workflows/ci.yml)
+
 An RSVP site for Pastor Mrs Adebisi's 60th birthday celebration. Guests submit RSVPs from the public page; admins log in to a private dashboard to view totals and edit or delete responses.
 
 The frontend (React, TypeScript, Vite) and the API (Hono, Drizzle, Neon Postgres) live in this repo and deploy together to Vercel, on one domain.
