@@ -18,18 +18,30 @@ interface SendTextModalProps {
   onClose: () => void
 }
 
-type Sent = { kind: 'test'; phone: string; result: SmsBlastResult } | { kind: 'blast'; result: SmsBlastResult }
+type TestSent = { phone: string; result: SmsBlastResult }
+type BlastSent = { message: string; audience: SmsAudience; result: SmsBlastResult }
 
 const formatPhone = (digits: string) => `(${digits.slice(0, 3)}) ${digits.slice(3, 6)}-${digits.slice(6)}`
+
+const plural = (count: number, word: string) => `${count} ${word}${count === 1 ? '' : 's'}`
+
+// For mid-sentence use: "everyone who RSVPed", keeping "RSVPed" intact
+const audienceText = (audience: SmsAudience) => {
+  const label = SMS_AUDIENCE_LABELS[audience]
+  return label.charAt(0).toLowerCase() + label.slice(1)
+}
 
 export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
   const [configured, setConfigured] = useState<boolean | null>(null)
   const [message, setMessage] = useState('')
-  const [audience, setAudience] = useState<SmsAudience>('all')
+  // Most texts are event updates, so default to the people who are coming
+  const [audience, setAudience] = useState<SmsAudience>('yes')
   const [testPhone, setTestPhone] = useState('')
   const [sending, setSending] = useState<'test' | 'blast' | null>(null)
   const [error, setError] = useState<string | null>(null)
-  const [sent, setSent] = useState<Sent | null>(null)
+  const [testSent, setTestSent] = useState<TestSent | null>(null)
+  // Once a blast goes out the form is replaced by its result, so it can't be sent twice
+  const [blastSent, setBlastSent] = useState<BlastSent | null>(null)
 
   useEffect(() => {
     getSmsStatus()
@@ -43,7 +55,7 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
 
   const send = async (kind: 'test' | 'blast') => {
     setError(null)
-    setSent(null)
+    setTestSent(null)
 
     const input = { message, audience, testPhone: kind === 'test' ? testPhone : null }
     const parsed = smsBlastSchema.safeParse(input)
@@ -61,7 +73,7 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
     if (
       kind === 'blast' &&
       !window.confirm(
-        `Text ${recipientCount} guest${recipientCount === 1 ? '' : 's'} (${SMS_AUDIENCE_LABELS[audience].toLowerCase()})? This cannot be undone.`,
+        `Text ${plural(recipientCount, 'guest')} (${audienceText(audience)})? This cannot be undone.`,
       )
     ) {
       return
@@ -70,7 +82,12 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
     try {
       setSending(kind)
       const result = await sendTextBlast(input)
-      setSent(kind === 'test' ? { kind, phone: parsed.data.testPhone!, result } : { kind, result })
+
+      if (kind === 'blast') {
+        setBlastSent({ message: parsed.data.message, audience, result })
+      } else {
+        setTestSent({ phone: parsed.data.testPhone!, result })
+      }
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Unable to send the text.')
     } finally {
@@ -81,6 +98,50 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
   // Don't let a stray Escape or click close the pop-up mid-send
   const close = () => {
     if (!sending) onClose()
+  }
+
+  if (blastSent) {
+    const { result } = blastSent
+    const total = result.sent + result.failed
+
+    return (
+      <Modal title={result.sent > 0 ? 'Text Sent' : 'Text Not Sent'} onClose={close}>
+        <div className="add-rsvp-form sms-sent" role="status">
+          <p className="sms-sent-summary">
+            {result.sent > 0 ? 'Your text has been sent to ' : 'Your text could not be sent to '}
+            <strong>
+              {result.sent > 0 ? `${result.sent} of ${plural(total, 'guest')}` : plural(total, 'guest')}
+            </strong>{' '}
+            ({audienceText(blastSent.audience)}).
+          </p>
+
+          {result.sent > 0 && (
+            <p className="sms-sent-warning">It has already gone out, so there’s no need to send it again.</p>
+          )}
+
+          <blockquote className="sms-sent-message">{blastSent.message}</blockquote>
+
+          {result.failures.length > 0 && (
+            <div className="sms-sent-failures">
+              <p>Not sent to {plural(result.failures.length, 'guest')}:</p>
+              <ul>
+                {result.failures.map((failure) => (
+                  <li key={failure.phone}>
+                    {failure.name} ({formatPhone(failure.phone)}): {failure.error}
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+
+          <div className="add-rsvp-actions">
+            <button type="button" className="add-rsvp-submit" onClick={onClose} autoFocus>
+              Close
+            </button>
+          </div>
+        </div>
+      </Modal>
+    )
   }
 
   return (
@@ -107,7 +168,7 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
             ))}
           </select>
           <p className="sms-meta">
-            {recipientCount} guest{recipientCount === 1 ? '' : 's'}. Anyone who replied STOP won’t receive it.
+            {plural(recipientCount, 'guest')}. Anyone who replied STOP won’t receive it.
           </p>
         </div>
 
@@ -153,30 +214,13 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
 
         {error && <p className="form-status form-status-error">{error}</p>}
 
-        {sent && (
+        {testSent && (
           <div className="sms-result" role="status">
-            {sent.kind === 'test' ? (
-              <p>
-                {sent.result.sent
-                  ? `Test sent to ${formatPhone(normalizePhone(sent.phone) ?? sent.phone)}.`
-                  : `Test failed: ${sent.result.failures[0]?.error ?? 'unknown error'}`}
-              </p>
-            ) : (
-              <p>
-                Sent to {sent.result.sent} guest{sent.result.sent === 1 ? '' : 's'}
-                {sent.result.failed > 0 && `; ${sent.result.failed} failed`}.
-              </p>
-            )}
-
-            {sent.kind === 'blast' && sent.result.failures.length > 0 && (
-              <ul className="sms-failures">
-                {sent.result.failures.map((failure) => (
-                  <li key={failure.phone}>
-                    {failure.name} ({formatPhone(failure.phone)}): {failure.error}
-                  </li>
-                ))}
-              </ul>
-            )}
+            <p>
+              {testSent.result.sent
+                ? `Test sent to ${formatPhone(normalizePhone(testSent.phone) ?? testSent.phone)}.`
+                : `Test failed: ${testSent.result.failures[0]?.error ?? 'unknown error'}`}
+            </p>
           </div>
         )}
 
@@ -190,9 +234,7 @@ export default function SendTextModal({ rsvps, onClose }: SendTextModalProps) {
             onClick={() => send('blast')}
             disabled={!!sending || recipientCount === 0 || configured === false}
           >
-            {sending === 'blast'
-              ? 'Sending...'
-              : `Send to ${recipientCount} guest${recipientCount === 1 ? '' : 's'}`}
+            {sending === 'blast' ? 'Sending...' : `Send to ${plural(recipientCount, 'guest')}`}
           </button>
         </div>
       </div>
